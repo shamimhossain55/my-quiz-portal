@@ -608,7 +608,10 @@ export default function DashboardPage() {
                               📘 প্রস্তুতি
                             </button>
                             {/* ✅ isDone হলেও বাটন disabled না — বার বার দেওয়া যাবে,
-                                শুধু প্রথমবারের স্কোরই ডাটাবেসে সেভ থাকে (quiz page এ হ্যান্ডল হয়) */}
+                                শুধু প্রথমবারের স্কোরই ডাটাবেসে সেভ থাকে (quiz page এ হ্যান্ডল হয়)।
+                                admin যদি এই ইউজারের এই বিষয়ের স্কোর রিসেট করে দেয়, তাহলে attempt রেকর্ড
+                                মুছে যাবে এবং isDone এমনিতেই false হয়ে যাবে — ফলে এটা আবার নতুন/স্বাভাবিক
+                                পরীক্ষা হিসেবে গণ্য হবে, আলাদা কোনো কোড এখানে লাগবে না। */}
                             <button
                               onClick={() => router.push(`/quiz?subject=${subject.examId}`)}
                               disabled={!isLive}

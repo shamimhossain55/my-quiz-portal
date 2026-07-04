@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
-  collection, getDocs, doc, updateDoc, deleteDoc,
+  collection, getDocs, doc, updateDoc, deleteDoc, increment,
   setDoc, getDoc, addDoc, writeBatch, query, orderBy, Timestamp
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
@@ -31,7 +31,7 @@ const CLASS_OPTIONS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "
 type UserData = {
   id: string; name: string; email: string;
   total_score: number; photoURL?: string;
-  isAdmin?: boolean; retakeAccess?: boolean;
+  isAdmin?: boolean;
   hiddenFromLeaderboard?: boolean; // ✅ লিডারবোর্ড থেকে লুকানো
   studentClass?: string; // ✅ এই ইউজার কোন ক্লাসের student — dashboard-এ শুধু এই ক্লাসের পরীক্ষাই দেখানো হয়
 };
@@ -343,6 +343,7 @@ export default function AdminPage() {
   const [qModal, setQModal] = useState<{ open: boolean; data?: Question }>({ open: false });
   const [sModal, setSModal] = useState<{ open: boolean; data?: Subject }>({ open: false });
   const [confirmModal, setConfirmModal] = useState<{ open: boolean; msg: string; onOk: () => void } | null>(null);
+  const [retakeModal, setRetakeModal] = useState<{ open: boolean; user?: UserData }>({ open: false });
   const [jsonModal, setJsonModal] = useState<{ open: boolean; type: "mcq" | "preparation" } | null>(null);
   const [questionFilterExamId, setQuestionFilterExamId] = useState("");
 
@@ -392,8 +393,13 @@ export default function AdminPage() {
         const snap = await getDocs(query(collection(db, "subjects"), orderBy("examDate", "asc")));
         setSubjects(snap.docs.map(d => ({ id: d.id, ...d.data() } as Subject)));
       } else if (tab === "users") {
-        const snap = await getDocs(collection(db, "users"));
+        // ✅ Retake modal-এ বিষয়ের তালিকা দেখানোর জন্য subjects-ও একসাথে আনা হচ্ছে
+        const [snap, subSnap] = await Promise.all([
+          getDocs(collection(db, "users")),
+          getDocs(query(collection(db, "subjects"), orderBy("examDate", "asc"))),
+        ]);
         setUsers(snap.docs.map(d => ({ id: d.id, ...d.data() } as UserData)));
+        setSubjects(subSnap.docs.map(d => ({ id: d.id, ...d.data() } as Subject)));
       } else if (tab === "results") {
         const [aSnap, uSnap] = await Promise.all([
           getDocs(collection(db, "user_attempts")),
@@ -485,9 +491,28 @@ export default function AdminPage() {
     showToast(newClass ? `${u.name} এর ক্লাস "ক্লাস ${newClass}" সেট করা হয়েছে ✅` : `${u.name} এর ক্লাস সরানো হয়েছে`);
   };
 
-  const toggleRetake = async (u: UserData) => {
-    await updateDoc(doc(db, "users", u.id), { retakeAccess: !u.retakeAccess });
-    showToast(!u.retakeAccess ? `${u.name} কে Retake দেওয়া হয়েছে ✅` : `${u.name} এর Retake সরানো হয়েছে`);
+  // ✅ নির্দিষ্ট একটি বিষয়ে (examId) ইউজারের আগের attempt/স্কোর সম্পূর্ণ মুছে রিসেট করে দেওয়া হয় —
+  // এতে ওই বিষয়ের আগের স্কোর total_score থেকে বাদ চলে যাবে এবং dashboard-এ এটা "না দেওয়া" পরীক্ষা হিসেবে
+  // দেখাবে, ফলে ইউজার আবার একদম নতুন করে (স্বাভাবিক পরীক্ষা হিসেবে) দিতে পারবে এবং নতুন স্কোরটা যোগ হবে।
+  const resetSubjectScore = async (u: UserData, examId: string) => {
+    const attemptRef = doc(db, "user_attempts", `${u.id}_${examId}`);
+    const attemptSnap = await getDoc(attemptRef);
+    const subjectName = subjects.find(s => s.examId === examId)?.name || examId;
+
+    if (!attemptSnap.exists()) {
+      showToast(`${u.name} এর "${subjectName}" বিষয়ে এখনো কোনো পরীক্ষা দেওয়া নেই — রিসেট করার কিছু নেই।`);
+      return;
+    }
+
+    const prevScore = attemptSnap.data()?.score || 0;
+
+    // পুরনো attempt রেকর্ড মুছে দাও, আর ইউজারের মোট স্কোর থেকে ওই স্কোরটা বাদ দাও
+    await deleteDoc(attemptRef);
+    await updateDoc(doc(db, "users", u.id), {
+      total_score: increment(-prevScore)
+    });
+
+    showToast(`${u.name} এর "${subjectName}" বিষয়ের আগের স্কোর (${prevScore}) মুছে রিসেট করা হয়েছে ✅ — এখন নতুন করে পরীক্ষা দিতে পারবে`);
     fetchTab("users");
   };
 
@@ -831,7 +856,6 @@ export default function AdminPage() {
                         <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
                           <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">{u.name || "অজানা"}</p>
                           {u.isAdmin && <Badge color="bg-violet-50 dark:bg-violet-400/10 text-violet-700 dark:text-violet-300">Admin</Badge>}
-                          {u.retakeAccess && <Badge color="bg-amber-50 dark:bg-amber-400/10 text-amber-700 dark:text-amber-300">Retake</Badge>}
                           {!u.isAdmin && !u.studentClass && <Badge color="bg-red-50 dark:bg-red-400/10 text-red-600 dark:text-red-400">⚠️ ক্লাস সেট নাই</Badge>}
                         </div>
                         <p className="text-xs text-slate-400 truncate">{u.email}</p>
@@ -857,8 +881,8 @@ export default function AdminPage() {
                       <button onClick={() => setConfirmModal({ open: true, msg: u.isAdmin ? `${u.name} এর Admin রোল বাতিল করবেন?` : `${u.name} কে Admin রোল প্রদান করবেন?`, onOk: () => toggleAdmin(u) })} className={`text-[11px] px-2.5 py-1.5 rounded-lg font-bold transition ${u.isAdmin ? "bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"}`}>
                         {u.isAdmin ? "🛡️ Admin সরান" : "🛡️ Admin করুন"}
                       </button>
-                      <button onClick={() => setConfirmModal({ open: true, msg: u.retakeAccess ? `${u.name} এর Retake অ্যাক্সেস বন্ধ করবেন?` : `${u.name} কে আবার পরীক্ষা দেওয়ার অ্যাক্সেস দিবেন?`, onOk: () => toggleRetake(u) })} className={`text-[11px] px-2.5 py-1.5 rounded-lg font-bold transition ${u.retakeAccess ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"}`}>
-                        {u.retakeAccess ? "🔄 Retake বন্ধ" : "🔄 Retake দিন"}
+                      <button onClick={() => setRetakeModal({ open: true, user: u })} className="text-[11px] px-2.5 py-1.5 rounded-lg font-bold bg-slate-100 dark:bg-slate-800 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition">
+                        🔄 Retake দিন
                       </button>
                       <button
                         onClick={() => setConfirmModal({
@@ -978,6 +1002,14 @@ export default function AdminPage() {
 
       {qModal.open && <QuestionModal initial={qModal.data} subjects={subjects} onSave={saveQuestion} onClose={() => setQModal({ open: false })} />}
       {sModal.open && <SubjectModal initial={sModal.data} existingSubjects={subjects} onSave={saveSubject} onClose={() => setSModal({ open: false })} />}
+      {retakeModal.open && retakeModal.user && (
+        <RetakeModal
+          user={retakeModal.user}
+          subjects={subjects}
+          onConfirmReset={(examId) => resetSubjectScore(retakeModal.user as UserData, examId)}
+          onClose={() => setRetakeModal({ open: false })}
+        />
+      )}
 
       {/* JSON Upload Modal */}
       {jsonModal?.open && (
@@ -1205,6 +1237,67 @@ function SubjectModal({ initial, existingSubjects, onSave, onClose }: {
             <button type="button" onClick={onClose} className="flex-1 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition">বাতিল</button>
             <button type="button" onClick={handleSubmit} disabled={saving} className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm disabled:opacity-60 transition active:scale-95 shadow-md shadow-indigo-500/10">
               {saving ? "সেভ হচ্ছে..." : "সংরক্ষণ করুন ✓"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+// ─── Retake Access Modal (per-subject selection) ───────────────────────────────
+function RetakeModal({ user, subjects, onConfirmReset, onClose }: {
+  user: UserData;
+  subjects: Subject[];
+  onConfirmReset: (examId: string) => void;
+  onClose: () => void;
+}) {
+  const [selectedExamId, setSelectedExamId] = useState(subjects[0]?.examId || "");
+
+  const handleConfirm = () => {
+    if (!selectedExamId) { alert("একটি বিষয় নির্বাচন করুন!"); return; }
+    onConfirmReset(selectedExamId);
+    onClose();
+  };
+
+  const selectedSubjectName = subjects.find(s => s.examId === selectedExamId)?.name || selectedExamId;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4 backdrop-blur-sm">
+      <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl">
+        <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800">
+          <h3 className="font-extrabold text-slate-800 dark:text-slate-100">🔄 {user.name} কে Retake দিন</h3>
+          <button onClick={onClose} className="text-slate-400 text-xl hover:text-slate-600 dark:hover:text-slate-200">✕</button>
+        </div>
+        <div className="p-4 space-y-3">
+          <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 block">কোন বিষয়ে আবার পরীক্ষা দেওয়ার সুযোগ দিতে চান? *</label>
+          {subjects.length === 0 ? (
+            <p className="text-xs text-slate-400">কোনো বিষয় পাওয়া যায়নি।</p>
+          ) : (
+            <select
+              value={selectedExamId}
+              onChange={e => setSelectedExamId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 p-3 text-sm focus:outline-none focus:border-indigo-400"
+            >
+              {subjects.map(s => (
+                <option key={s.id} value={s.examId}>{s.name} ({s.examId})</option>
+              ))}
+            </select>
+          )}
+          {/* ⚠️ এটা instant ও irreversible অ্যাকশন — তাই স্পষ্ট সতর্কবার্তা */}
+          {subjects.length > 0 && (
+            <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-400/10 border border-rose-200 dark:border-rose-900 rounded-lg p-2.5">
+              ⚠️ নিশ্চিত করলে "{selectedSubjectName}" বিষয়ে {user.name}-এর আগের স্কোর সাথে সাথে মুছে যাবে এবং এটা নতুন/অদেওয়া পরীক্ষা হিসেবে গণ্য হবে — সে আবার সম্পূর্ণ নতুন করে পরীক্ষা দিতে পারবে এবং নতুন স্কোরই যোগ হবে। এই কাজ ফেরানো যাবে না।
+            </p>
+          )}
+          <div className="flex gap-3 pt-2">
+            <button type="button" onClick={onClose} className="flex-1 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition">বাতিল</button>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={subjects.length === 0}
+              className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm disabled:opacity-60 transition active:scale-95 shadow-md shadow-amber-500/10"
+            >
+              রিসেট করে নিশ্চিত করুন ✓
             </button>
           </div>
         </div>
