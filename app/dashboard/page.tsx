@@ -23,6 +23,7 @@ import {
   PreparationModal,
   type PreparationItem,
 } from "@/components/dashboard/PreparationModal";
+import { AUTH_ENABLED, GUEST_USER_PROFILE } from "@/lib/authConfig";
 
 type Subject = {
   id: string;
@@ -151,17 +152,23 @@ export default function DashboardPage() {
   };
 
   const fetchData = async (currentUser: any) => {
-    if (!currentUser?.uid) return;
+    const isGuest = !currentUser?.uid || currentUser.uid === "guest";
     try {
-      const userDoc = await getDoc(doc(db, "users", currentUser.uid));
       let currentUserData: any = null;
-      if (userDoc.exists()) {
-        const data = userDoc.data();
-        currentUserData = data;
-        setUserData(data);
-        setNewName(data.name || "");
-        setNewStudentClass(data.studentClass || "");
-        setPhotoPreview(data.photoURL || null);
+      if (!isGuest) {
+        const userDoc = await getDoc(doc(db, "users", currentUser.uid));
+        if (userDoc.exists()) {
+          const data = userDoc.data();
+          currentUserData = data;
+          setUserData(data);
+          setNewName(data.name || "");
+          setNewStudentClass(data.studentClass || "");
+          setPhotoPreview(data.photoURL || null);
+        }
+      } else {
+        currentUserData = GUEST_USER_PROFILE;
+        setUserData(GUEST_USER_PROFILE);
+        setNewName(GUEST_USER_PROFILE.name);
       }
 
       const [lbSnap, subjSnap, myAttemptsSnap, noticeSnap] = await Promise.all([
@@ -173,12 +180,14 @@ export default function DashboardPage() {
           )
         ),
         getDocs(query(collection(db, "subjects"), orderBy("examDate", "asc"))),
-        getDocs(
-          query(
-            collection(db, "user_attempts"),
-            where("uid", "==", currentUser.uid)
-          )
-        ),
+        !isGuest
+          ? getDocs(
+              query(
+                collection(db, "user_attempts"),
+                where("uid", "==", currentUser.uid)
+              )
+            )
+          : Promise.resolve({ docs: [] as any[] }),
         getDoc(doc(db, "settings", "notice")),
       ]);
 
@@ -190,7 +199,9 @@ export default function DashboardPage() {
         .filter((u: any) => !u.hiddenFromLeaderboard)
         .slice(0, 20);
       setLeaderboard(board);
-      const rankIdx = board.findIndex((b: any) => b.id === currentUser.uid);
+      const rankIdx = !isGuest
+        ? board.findIndex((b: any) => b.id === currentUser.uid)
+        : -1;
       setMyRank(rankIdx >= 0 ? rankIdx + 1 : null);
 
       const subjList: Subject[] = subjSnap.docs.map((d) => {
@@ -244,6 +255,11 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
+    if (!AUTH_ENABLED) {
+      setUser(GUEST_USER_PROFILE);
+      fetchData(GUEST_USER_PROFILE).finally(() => setLoading(false));
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser?.uid) {
         setUser(currentUser);
@@ -257,7 +273,13 @@ export default function DashboardPage() {
   }, [router]);
 
   useEffect(() => {
-    if (!loading && userData && !userData.isAdmin && !userData.studentClass) {
+    if (
+      AUTH_ENABLED &&
+      !loading &&
+      userData &&
+      !userData.isAdmin &&
+      !userData.studentClass
+    ) {
       setIsModalOpen(true);
     }
   }, [loading, userData]);
@@ -323,6 +345,16 @@ export default function DashboardPage() {
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (!AUTH_ENABLED || user.uid === "guest") {
+      setUserData((prev: any) => ({
+        ...prev,
+        name: newName,
+        ...(newStudentClass ? { studentClass: newStudentClass } : {}),
+        ...(photoPreview ? { photoURL: photoPreview } : {}),
+      }));
+      setIsModalOpen(false);
+      return;
+    }
     if (!userData?.isAdmin && !newStudentClass) {
       alert("দয়া করে আপনার ক্লাস নির্বাচন করুন!");
       return;
@@ -517,12 +549,18 @@ export default function DashboardPage() {
                 🛡️ Admin
               </button>
             )}
-            <button
-              onClick={handleLogout}
-              className="text-xs font-bold text-slate-500 dark:text-slate-400 px-2.5 py-2 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400 transition"
-            >
-              লগআউট
-            </button>
+            {AUTH_ENABLED ? (
+              <button
+                onClick={handleLogout}
+                className="text-xs font-bold text-slate-500 dark:text-slate-400 px-2.5 py-2 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400 transition"
+              >
+                লগআউট
+              </button>
+            ) : (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900">
+                🌐 পাবলিক মোড
+              </span>
+            )}
           </div>
         </div>
       </nav>

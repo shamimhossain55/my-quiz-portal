@@ -37,6 +37,7 @@ import type {
 import { QuestionModal } from "@/components/admin/QuestionModal";
 import { SubjectModal } from "@/components/admin/SubjectModal";
 import { SmartUploadModal } from "@/components/admin/SmartUploadModal";
+import { AUTH_ENABLED } from "@/lib/authConfig";
 
 const Spinner = () => (
   <div className="flex items-center justify-center py-20">
@@ -146,6 +147,11 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
+    if (!AUTH_ENABLED) {
+      setIsAdmin(true);
+      setAuthChecked(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         router.push("/");
@@ -853,6 +859,11 @@ export default function AdminPage() {
       </div>
 
       <div className="max-w-6xl mx-auto px-3 sm:px-4 mt-6">
+        {!AUTH_ENABLED && (
+          <div className="mb-4 px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs font-bold text-amber-700 dark:text-amber-300">
+            🌐 পাবলিক মোড চালু আছে — লগইন ও রেজিস্ট্রেশন সাময়িকভাবে বন্ধ।
+          </div>
+        )}
         {loadingTab ? (
           <Spinner />
         ) : (

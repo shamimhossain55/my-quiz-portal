@@ -4,6 +4,7 @@ import { signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { AUTH_ENABLED } from "@/lib/authConfig";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -14,8 +15,12 @@ export default function LoginPage() {
   const [checking, setChecking] = useState(true);
   const router = useRouter();
 
-  // ✅ আগে লগইন থাকলে সরাসরি dashboard-এ পাঠাবে
+  // ✅ আগে লগইন থাকলে (অথবা AUTH_ENABLED=false হলে) সরাসরি dashboard-এ পাঠাবে
   useEffect(() => {
+    if (!AUTH_ENABLED) {
+      router.replace("/dashboard");
+      return;
+    }
     const unsub = onAuthStateChanged(auth, (user) => {
       if (user) {
         router.replace("/dashboard");

@@ -7,6 +7,7 @@ import {
 import { db, auth } from "@/lib/firebase";
 import { useRouter, useSearchParams } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
+import { AUTH_ENABLED, GUEST_USER_PROFILE } from "@/lib/authConfig";
 
 // ✅ classLevel Firestore-এ রোমান সংখ্যায় (I, V, VI...) থাকে — dashboard/admin-এর মতোই
 // এখানেও সাধারণ সংখ্যায় (Class 5, Class 6...) দেখানোর জন্য একই ম্যাপিং ব্যবহার হচ্ছে
@@ -82,9 +83,9 @@ function QuizPageContent() {
 
   // ✅ প্রাথমিক ডেটা লোড: ইউজার, exam কনফিগ, প্রশ্ন, আগের attempt চেক
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      if (!currentUser) { router.push("/"); return; }
-      setUser(currentUser);
+    const loadQuizForUser = async (currentUser: any | null) => {
+      const isGuest = !currentUser?.uid || currentUser.uid === "guest";
+      setUser(currentUser || GUEST_USER_PROFILE);
 
       try {
         let resolvedExamId = "default_exam";
@@ -93,16 +94,12 @@ function QuizPageContent() {
         let resolvedSubjectName = "";
         let resolvedClassLevel: string | null = null;
 
-        // [OPT-1] subject info আর user data একসাথে parallel এ আনো
-        // আগে: subject query → তারপর user doc = 2x latency
-        // এখন: দুটো একসাথে = 1x latency
         if (subjectParam) {
           const [subjSnap, userDocSnap] = await Promise.all([
             getDocs(query(collection(db, "subjects"), where("examId", "==", subjectParam))),
-            getDoc(doc(db, "users", currentUser.uid)),
+            !isGuest ? getDoc(doc(db, "users", currentUser.uid)) : Promise.resolve(null),
           ]);
 
-          // Subject data process
           resolvedExamId = subjectParam;
           if (!subjSnap.empty) {
             const subjData = subjSnap.docs[0].data() as any;
@@ -112,9 +109,8 @@ function QuizPageContent() {
             if (typeof subjData.maxWarnings === "number") resolvedMaxWarnings = subjData.maxWarnings;
           }
 
-          // User data process
-          const myUserData = userDocSnap.exists() ? userDocSnap.data() as any : null;
-          const isAdminUser = !!myUserData?.isAdmin;
+          const myUserData = userDocSnap && userDocSnap.exists() ? userDocSnap.data() as any : null;
+          const isAdminUser = isGuest ? true : !!myUserData?.isAdmin;
           const studentClass: string | null = myUserData?.studentClass || null;
           setMyStudentClass(studentClass);
 
@@ -123,8 +119,8 @@ function QuizPageContent() {
           setMaxWarnings(resolvedMaxWarnings);
           setSubjectName(resolvedSubjectName);
 
-          // Class-mismatch চেক — ভুল ক্লাসের exam URL দিয়ে ঢুকতে চাইলে আটকাবে
           if (
+            AUTH_ENABLED &&
             resolvedClassLevel &&
             resolvedClassLevel !== "অন্যান্য" &&
             !isAdminUser &&
@@ -136,22 +132,20 @@ function QuizPageContent() {
             return;
           }
 
-          // [OPT-2] attempt check আর questions একসাথে parallel এ আনো
-          // আগে: attempt check → তারপর questions = 2x latency
-          // এখন: দুটো একসাথে = 1x latency
           const [attemptSnap, qSnap] = await Promise.all([
-            getDoc(doc(db, "user_attempts", `${currentUser.uid}_${resolvedExamId}`)),
+            !isGuest
+              ? getDoc(doc(db, "user_attempts", `${currentUser.uid}_${resolvedExamId}`))
+              : Promise.resolve(null),
             getDocs(query(collection(db, "questions"), where("examId", "==", resolvedExamId))),
           ]);
 
-          setIsFirstAttempt(!attemptSnap.exists());
+          setIsFirstAttempt(!isGuest && !(attemptSnap && attemptSnap.exists()));
           setQuestions(qSnap.docs.map(d => ({ id: d.id, ...d.data() })));
 
         } else {
-          // subject param নেই — legacy বা admin fallback
           const [configSnap, userDocSnap] = await Promise.all([
             getDoc(doc(db, "settings", "exam_config")),
-            getDoc(doc(db, "users", currentUser.uid)),
+            !isGuest ? getDoc(doc(db, "users", currentUser.uid)) : Promise.resolve(null),
           ]);
 
           const configData = configSnap.data();
@@ -163,21 +157,21 @@ function QuizPageContent() {
           setDurationMinutes(resolvedDuration);
           setMaxWarnings(resolvedMaxWarnings);
 
-          const myUserData = userDocSnap.exists() ? userDocSnap.data() as any : null;
-          const isAdminUser = !!myUserData?.isAdmin;
+          const myUserData = userDocSnap && userDocSnap.exists() ? userDocSnap.data() as any : null;
+          const isAdminUser = isGuest ? true : !!myUserData?.isAdmin;
 
-          if (!isAdminUser) {
-            // Student কে dashboard এ পাঠিয়ে দাও
+          if (AUTH_ENABLED && !isAdminUser) {
             router.push("/dashboard");
             return;
           }
 
-          // Admin legacy fallback — সব প্রশ্ন আর attempt check একসাথে
           const [attemptSnap, qSnapAll] = await Promise.all([
-            getDoc(doc(db, "user_attempts", `${currentUser.uid}_${resolvedExamId}`)),
+            !isGuest
+              ? getDoc(doc(db, "user_attempts", `${currentUser.uid}_${resolvedExamId}`))
+              : Promise.resolve(null),
             getDocs(collection(db, "questions")),
           ]);
-          setIsFirstAttempt(!attemptSnap.exists());
+          setIsFirstAttempt(!isGuest && !(attemptSnap && attemptSnap.exists()));
           setQuestions(qSnapAll.docs.map(d => ({ id: d.id, ...d.data() })));
         }
       } catch (error) {
@@ -185,6 +179,16 @@ function QuizPageContent() {
       } finally {
         setLoading(false);
       }
+    };
+
+    if (!AUTH_ENABLED) {
+      loadQuizForUser(GUEST_USER_PROFILE);
+      return;
+    }
+
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      if (!currentUser) { router.push("/"); return; }
+      await loadQuizForUser(currentUser);
     });
     return () => unsubscribe();
   }, [router, subjectParam]);
