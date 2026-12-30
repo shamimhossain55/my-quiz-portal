@@ -551,6 +551,12 @@ function QuizPageContent() {
                           {result.selected === null && <span className="text-slate-400 dark:text-slate-500 font-normal"> (এড়িয়ে গিয়েছিলেন)</span>}
                         </p>
                       )}
+                      {q.explanation && (
+                        <div className="mt-2.5 text-xs text-slate-600 dark:text-slate-300 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/60 rounded-xl px-3 py-2 leading-relaxed">
+                          <span className="font-bold text-indigo-600 dark:text-indigo-400">💡 ব্যাখ্যা:</span>{" "}
+                          {q.explanation}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
