@@ -148,28 +148,41 @@ export default function AdminClient() {
 
   useEffect(() => {
     if (!AUTH_ENABLED) {
-      setIsAdmin(true);
+      // Never grant Admin privileges in Public Preview Mode.
+      setIsAdmin(false);
       setAuthChecked(true);
       return;
     }
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
+        setIsAdmin(false);
+        setAuthChecked(true);
         router.push("/");
         return;
       }
-      const snap = await getDoc(doc(db, "users", user.uid));
-      if (snap.data()?.isAdmin === true) {
-        setIsAdmin(true);
-      } else {
+      try {
+        // NOTE: This client-side check is for UX only. Real authorization must
+        // be enforced by Firestore Security Rules using server-controlled claims.
+        const snap = await getDoc(doc(db, "users", user.uid));
+        if (snap.data()?.isAdmin === true) {
+          setIsAdmin(true);
+        } else {
+          setIsAdmin(false);
+          router.push("/dashboard");
+        }
+      } catch {
+        setIsAdmin(false);
         router.push("/dashboard");
+      } finally {
+        setAuthChecked(true);
       }
-      setAuthChecked(true);
     });
     return () => unsub();
   }, [router]);
 
   const fetchTab = useCallback(
     async (tab: AdminTab) => {
+      if (!AUTH_ENABLED || !isAdmin) return;
       setLoadingTab(true);
       try {
         if (tab === "overview") {
@@ -268,11 +281,11 @@ export default function AdminClient() {
         setLoadingTab(false);
       }
     },
-    [showToast]
+    [isAdmin, showToast]
   );
 
   useEffect(() => {
-    if (isAdmin) fetchTab(activeTab);
+    if (AUTH_ENABLED && isAdmin) fetchTab(activeTab);
   }, [isAdmin, activeTab, fetchTab]);
 
   // Clear selection when switching filter
@@ -714,7 +727,46 @@ export default function AdminClient() {
       </div>
     );
   }
-  if (!isAdmin) return null;
+  if (!isAdmin) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 sm:p-7 text-center shadow-sm">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-danger-soft text-danger">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+              <path d="M12 8v4" />
+              <path d="M12 16h.01" />
+            </svg>
+          </div>
+          <h1 className="text-[20px] font-semibold text-foreground">
+            অ্যাডমিন প্রবেশাধিকার সংরক্ষিত
+          </h1>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted">
+            {!AUTH_ENABLED
+              ? "পাবলিক প্রিভিউ মোডে অ্যাডমিন প্যানেল সম্পূর্ণ বন্ধ রাখা হয়েছে। অ্যাডমিন অ্যাক্সেসের জন্য অথেনটিকেশন এবং সার্ভার-নিয়ন্ত্রিত অনুমোদন প্রয়োজন।"
+              : "এই পেজে প্রবেশের জন্য আপনার অ্যাডমিন অনুমতি নেই।"}
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard")}
+            className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-accent px-5 text-[14px] font-medium text-accent-foreground hover:bg-accent-hover transition-colors"
+          >
+            ড্যাশবোর্ডে ফিরে যান
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const avgScore =
     attempts.length > 0

@@ -23,6 +23,7 @@ import {
   PreparationModal,
   type PreparationItem,
 } from "@/components/dashboard/PreparationModal";
+import { DashboardShell } from "@/components/dashboard/layout/DashboardShell";
 import { AUTH_ENABLED, GUEST_USER_PROFILE } from "@/lib/authConfig";
 import type { PublicDashboardData } from "@/lib/serverData";
 
@@ -534,82 +535,21 @@ export default function DashboardClient({
     );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-12 sm:pb-16 transition-colors duration-300">
-      {/* Sticky Navbar */}
-      <nav className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 sticky top-0 z-20 shadow-sm">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-sm shadow-sm">
-              🎯
-            </div>
-            <div>
-              <h1 className="text-sm sm:text-base font-extrabold text-slate-800 dark:text-slate-100 leading-none">
-                কুইজ পোর্টাল
-              </h1>
-              <p className="text-[10px] text-slate-400 hidden sm:block mt-0.5">
-                শিক্ষার্থী ড্যাশবোর্ড
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              onClick={toggleTheme}
-              aria-label="থিম পরিবর্তন করুন"
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-sm hover:scale-105 transition"
-            >
-              {theme === "dark" ? "🌙" : "☀️"}
-            </button>
-            <button
-              onClick={() => setIsModalOpen(true)}
-              className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-              aria-label="প্রোফাইল"
-            >
-              <AvatarOrInitial size="w-7 h-7" textSize="text-xs" />
-              <span className="hidden sm:block text-xs font-bold text-slate-700 dark:text-slate-200">
-                প্রোফাইল
-              </span>
-            </button>
-            {userData?.isAdmin && (
-              <button
-                onClick={() => router.push("/admin")}
-                className="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 px-3 py-2 rounded-xl transition shadow-sm"
-              >
-                🛡️ Admin
-              </button>
-            )}
-            {AUTH_ENABLED ? (
-              <button
-                onClick={handleLogout}
-                className="text-xs font-bold text-slate-500 dark:text-slate-400 px-2.5 py-2 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400 transition"
-              >
-                লগআউট
-              </button>
-            ) : (
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900">
-                🌐 পাবলিক মোড
-              </span>
-            )}
-          </div>
-        </div>
-      </nav>
-
-      {/* Notice Banner */}
-      {notice && (
-        <div className="bg-amber-50/90 dark:bg-amber-950/30 border-b border-amber-200/80 dark:border-amber-900/60 px-4 py-2.5">
-          <div className="max-w-6xl mx-auto flex items-start gap-2.5">
-            <span className="shrink-0 mt-0.5 w-5 h-5 rounded-full bg-amber-200/70 dark:bg-amber-900/70 flex items-center justify-center text-[10px]">
-              📢
-            </span>
-            <p className="text-amber-800 dark:text-amber-300 text-xs leading-relaxed">
-              <span className="font-bold">নোটিশ: </span>
-              {notice}
-            </p>
-          </div>
-        </div>
-      )}
-
-      <div className="max-w-6xl mx-auto px-3 sm:px-4 mt-5 sm:mt-7 space-y-5 sm:space-y-6">
+    <DashboardShell
+      activeNavId="overview"
+      theme={theme}
+      onToggleTheme={toggleTheme}
+      userName={userData?.name}
+      userEmail={user?.email}
+      userPhotoURL={userData?.photoURL}
+      isAdmin={Boolean(userData?.isAdmin)}
+      authEnabled={AUTH_ENABLED}
+      notice={notice}
+      onOpenProfile={() => setIsModalOpen(true)}
+      onGoAdmin={() => router.push("/admin")}
+      onLogout={handleLogout}
+    >
+      <div className="space-y-5 sm:space-y-6 pb-8">
         {/* ─── HERO PROFILE CARD ────────────────────────────────────────── */}
         <section className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-7 shadow-sm">
           <div className="pointer-events-none absolute -right-20 -top-20 w-72 h-72 rounded-full bg-emerald-400/15 dark:bg-emerald-500/10 blur-3xl" />
@@ -1422,6 +1362,6 @@ export default function DashboardClient({
           onClose={() => setPreparationSubject(null)}
         />
       )}
-    </div>
+    </DashboardShell>
   );
 }

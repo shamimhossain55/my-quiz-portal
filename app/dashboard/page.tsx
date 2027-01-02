@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import { getPublicDashboardData } from "@/lib/serverData";
-import DashboardClient from "@/components/dashboard/DashboardClient";
+import OverviewView from "@/components/dashboard/views/OverviewView";
 
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: "ড্যাশবোর্ড ও লিডারবোর্ড — কুইজ পোর্টাল",
+  title: "ওভারভিউ — কুইজ পোর্টাল",
   description:
-    "সকল শ্রেণি ও বিষয়ের অনলাইন MCQ পরীক্ষা, সময়সূচি, প্রস্তুতি নোট এবং সেরা শিক্ষার্থীদের লিডারবোর্ড।",
+    "শ্রেণি ও বিষয়ভিত্তিক অনলাইন MCQ পরীক্ষার সারসংক্ষেপ, নির্বাচিত পরীক্ষা এবং সাম্প্রতিক কার্যক্রম।",
 };
 
 export default async function DashboardPage() {
   const initialData = await getPublicDashboardData();
-  return <DashboardClient initialData={initialData} />;
+  return <OverviewView initialData={initialData} />;
 }

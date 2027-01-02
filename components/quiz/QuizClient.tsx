@@ -110,7 +110,7 @@ function QuizPageContent() {
           }
 
           const myUserData = userDocSnap && userDocSnap.exists() ? userDocSnap.data() as any : null;
-          const isAdminUser = isGuest ? true : !!myUserData?.isAdmin;
+          const isAdminUser = isGuest ? false : !!myUserData?.isAdmin;
           const studentClass: string | null = myUserData?.studentClass || null;
           setMyStudentClass(studentClass);
 
@@ -158,7 +158,7 @@ function QuizPageContent() {
           setMaxWarnings(resolvedMaxWarnings);
 
           const myUserData = userDocSnap && userDocSnap.exists() ? userDocSnap.data() as any : null;
-          const isAdminUser = isGuest ? true : !!myUserData?.isAdmin;
+          const isAdminUser = isGuest ? false : !!myUserData?.isAdmin;
 
           if (AUTH_ENABLED && !isAdminUser) {
             router.push("/dashboard");

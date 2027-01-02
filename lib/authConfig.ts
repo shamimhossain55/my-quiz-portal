@@ -6,12 +6,12 @@
  * - `true`: Normal Firebase Auth login, registration, and route protection
  *   are fully active.
  */
-export const AUTH_ENABLED = false;
+export const AUTH_ENABLED = true;
 
 export const GUEST_USER_PROFILE = {
   uid: "guest",
   name: "অতিথি শিক্ষার্থী",
   email: "public-preview@guest",
   total_score: 0,
-  isAdmin: true,
+  isAdmin: false,
 };

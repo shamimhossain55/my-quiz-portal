@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { AUTH_ENABLED } from "@/lib/authConfig";
 import { getPublicDashboardData } from "@/lib/serverData";
-import DashboardClient from "@/components/dashboard/DashboardClient";
+import OverviewView from "@/components/dashboard/views/OverviewView";
 import LoginClient from "@/components/auth/LoginClient";
 
 export const revalidate = 60;
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default async function HomePage() {
   if (!AUTH_ENABLED) {
     const initialData = await getPublicDashboardData();
-    return <DashboardClient initialData={initialData} />;
+    return <OverviewView initialData={initialData} />;
   }
   return <LoginClient />;
 }
